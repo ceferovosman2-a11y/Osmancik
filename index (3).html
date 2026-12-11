@@ -1,0 +1,207 @@
+<!DOCTYPE html><html lang="az"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Pis yeni il · Masazır</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;font-family:Georgia,serif;color:#e8dcc0;-webkit-user-select:none;user-select:none}
+canvas{display:block}
+#lobby{position:fixed;inset:0;z-index:9;background:#0b0907;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;text-align:center;padding:20px;overflow:auto}
+#lobby h1{margin:0;font-size:36px;font-weight:400}
+#lobby p{margin:0;opacity:.75;max-width:320px;font-size:15px}
+#form,#wait{display:flex;flex-direction:column;gap:10px;align-items:center}
+#lobby input,#lobby select,#lobby button{font:inherit;font-size:18px;padding:11px;width:min(320px,82vw);box-sizing:border-box;background:#1a1511;color:#e8dcc0;border:1px solid #5a4a36;border-radius:4px}
+#lobby #go,#lobby #st{background:#7a2a1c;border-color:#a8442f}
+#msg{color:#e07a5f;min-height:18px;font-size:14px}
+#hud{position:fixed;inset:0;display:none;pointer-events:none;z-index:6}
+#obj{position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;text-align:center;font-size:15px;text-shadow:0 1px 3px #000}
+#feed{position:absolute;top:44px;left:12px;font-size:14px;text-shadow:0 1px 3px #000;max-width:55%}
+#dlg{position:absolute;left:6%;right:6%;bottom:max(14px,env(safe-area-inset-bottom));display:none;background:#000c;border:1px solid #5a4a36;padding:10px 14px;font-size:16px}
+#dlg b{color:#e0a45f}
+#ch{position:absolute;left:6%;right:6%;bottom:90px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#ch button{font:inherit;font-size:15px;padding:10px 12px;background:#2a100acc;color:#e8dcc0;border:1px solid #a8442f;border-radius:4px;pointer-events:auto}
+.btn{position:absolute;right:20px;width:76px;height:76px;border-radius:50%;border:2px solid #a8442f;background:#2a100a99;color:#e8dcc0;font:inherit;font-size:15px;pointer-events:auto;display:none}
+#bF{bottom:210px}#bG{bottom:120px}
+#jb{position:absolute;width:110px;height:110px;margin:-55px 0 0 -55px;border:2px solid #fff4;border-radius:50%;display:none}
+#jk{position:absolute;width:44px;height:44px;left:33px;top:33px;border-radius:50%;background:#fff5}
+#blk{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity 1.5s;z-index:5;display:flex;align-items:center;justify-content:center;text-align:center;font-size:26px;padding:30px}
+</style></head><body>
+<div id="lobby"><h1>Pis yeni il</h1>
+<div id="form"><p>Masazır, 31 dekabr. Üç nəfərlik qorxu oyunu.</p>
+<select id="nm"><option>Osman</option><option>Senan</option><option>Cahandar</option></select>
+<input id="room" value="masazir" placeholder="Otaq kodu">
+<input id="srv" placeholder="Server (məs. mygame.onrender.com)">
+<button id="go">Qoşul</button><button id="solo">Tək oyna</button><div id="msg"></div></div>
+<div id="wait" style="display:none"><p id="who"></p><button id="st" style="display:none">Oyunu başlat</button><p id="wm">Osman oyunu başlatmasını gözlə...</p></div></div>
+<div id="hud"><div id="obj"></div><div id="feed"></div><div id="jb"><div id="jk"></div></div>
+<button class="btn" id="bF">Fənər</button><button class="btn" id="bG">Götür</button><div id="ch"></div><div id="dlg"></div></div>
+<div id="blk"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i);
+const CALL={Osman:['İlkin','Osman'],Senan:['Ömər','Senan'],Cahandar:['Kenan','Cahandar']};
+const COL={Osman:0x2d5a8a,Senan:0x8a2d2d,Cahandar:0x2d8a4a},SL=[-.6,0,.6];
+const ITEMS=[[18.5,3,.95],[16,12,.65],[4,12.5,.6]];
+let ws=null,myId=0,myName='Osman',stage=0,pend=0,picked=[],hidden=false,started=false,sentTable=false,mode='lobby',tm,seq=[];
+const others={},W=[],mv=[];
+$('srv').value=location.protocol.startsWith('http')?location.host:'';
+
+const R=new THREE.WebGLRenderer();R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.setSize(innerWidth,innerHeight);document.body.appendChild(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x050406);S.fog=new THREE.FogExp2(0x050406,.075);
+const C=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,50);C.rotation.order='YXZ';C.position.set(100,1.3,1.3);S.add(C);
+const amb=new THREE.AmbientLight(0x3a3a55,.8);S.add(amb);
+const fl=new THREE.SpotLight(0xffe8b0,2.4,22,.55,.5,1.5);C.add(fl,fl.target);fl.target.position.set(0,0,-6);fl.visible=false;
+const lamp=(x,y,z,i,d)=>{const l=new THREE.PointLight(0xffb060,i,d);l.position.set(x,y,z);S.add(l)};
+lamp(5,2.5,3,.6,9);lamp(15,2.5,6,.5,9);lamp(100,1.6,0,.6,4);
+addEventListener('resize',()=>{R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()});
+
+function tex(f,rx,ry){const c=document.createElement('canvas');c.width=c.height=128;f(c.getContext('2d'));const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t}
+const L=o=>new THREE.MeshLambertMaterial(o),B=c=>new THREE.MeshBasicMaterial({color:c});
+const wallM=L({map:tex(g=>{g.fillStyle='#6f6d4e';g.fillRect(0,0,128,128);g.fillStyle='#5f5d42';for(let x=0;x<128;x+=16)g.fillRect(x,0,7,128);g.fillStyle='#8a7a50';for(let x=8;x<128;x+=32)g.fillRect(x,20,4,4);g.fillStyle='#3e3b2b';g.fillRect(0,84,128,44)},5,1)});
+const floorM=L({map:tex(g=>{g.fillStyle='#4a3020';g.fillRect(0,0,128,128);g.fillStyle='#2b1a10';for(let y=0;y<128;y+=16)g.fillRect(0,y,128,2);for(let i=0;i<9;i++)g.fillRect(i*17%128,i*37%128,2,16)},10,7)});
+const wood=L({color:0x5a3b22}),dwood=L({color:0x3a2412}),cloth=L({color:0x4b3a50}),white=L({color:0xcfc8b8}),lace=L({color:0xd8cfae}),hay=L({color:0xb8943a});
+function P(par,x,y,z,w,h,d,m){const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);par.add(b);return b}
+const H=(...a)=>P(S,...a),solid=(x,z,w,d)=>W.push([x-w/2,z-d/2,x+w/2,z+d/2]);
+function plane(w,h,m,x,y,z,rx,ry){const p=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);p.rotation.set(rx,ry,0);p.position.set(x,y,z);S.add(p)}
+plane(20,14,floorM,10,0,7,-Math.PI/2,0);plane(20,14,L({color:0x2a2924}),10,3,7,Math.PI/2,0);
+const wall=(x,z,w,d)=>{H(x,1.5,z,w,3,d,wallM);solid(x,z,w,d)};
+wall(10,0,20,.3);wall(10,14,20,.3);wall(0,7,.3,14);wall(20,7,.3,14);wall(10,2.5,.3,5);wall(10,11.5,.3,5);
+// table + chairs + lamp
+H(5,.78,3,2.4,.06,1.2,wood);H(5,.82,3,2.2,.02,1,lace);for(const x of[-1.1,1.1])for(const z of[-.5,.5])H(5+x,.38,3+z,.08,.76,.08,wood);solid(5,3,2.4,1.2);
+for(const[x,z]of[[4.2,1.7],[5.8,1.7],[4.2,4.3],[5.8,4.3]]){H(x,.45,z,.45,.06,.45,dwood);H(x,.9,z+(z<3?-.2:.2),.45,.8,.05,dwood)}
+H(5,2.8,3,.03,.4,.03,white);const bulb=new THREE.Mesh(new THREE.SphereGeometry(.12,8,8),B(0xffe2a0));bulb.position.set(5,2.55,3);S.add(bulb);
+// bed
+H(16,.25,12,2,.3,2.4,wood);H(16,.5,12,1.9,.25,2.3,cloth);H(16,.68,10.95,.8,.15,.4,white);H(16,.8,10.8,2,.9,.1,dwood);solid(16,12,2,2.4);
+// sofa
+H(4,.3,12.5,2.6,.5,.9,cloth);H(4,.75,12.9,2.6,.6,.2,cloth);for(const x of[-1.3,1.3])H(4+x,.5,12.5,.2,.7,.9,L({color:0x3a2c40}));solid(4,12.5,2.6,.9);
+// wardrobe
+H(1,1.1,11,.8,2.2,1.8,wood);H(1.41,1.1,10.55,.02,2,.8,dwood);H(1.41,1.1,11.45,.02,2,.8,dwood);H(1.43,1.1,10.95,.03,.2,.03,B(0xc8a050));H(1.43,1.1,11.05,.03,.2,.03,B(0xc8a050));solid(1,11,.8,1.8);
+// kitchen
+H(18.5,.45,3,1,.9,3,white);H(18.5,.92,3,1,.04,3,dwood);H(18.5,.95,2,.8,.03,.8,B(0x111111));H(18.6,.95,5.6,.8,1.9,.8,white);solid(18.5,3,1,3);solid(18.6,5.6,.8,.8);
+// windows + carpet
+for(const z of[3.5,10]){H(.2,1.7,z,.05,1,1.2,B(0x1a2a44));H(.25,1.7,z-.7,.05,1.2,.2,cloth);H(.25,1.7,z+.7,.05,1.2,.2,cloth)}
+plane(3,2,L({map:tex(g=>{g.fillStyle='#7a1f1f';g.fillRect(0,0,128,128);g.strokeStyle='#d8b36a';g.lineWidth=4;g.strokeRect(10,10,108,108);g.beginPath();g.moveTo(64,20);g.lineTo(108,64);g.lineTo(64,108);g.lineTo(20,64);g.closePath();g.stroke()},1,1)}),.2,1.6,7,0,Math.PI/2);
+// barn corner
+for(const[x,z]of[[19.3,10.6],[19.3,13.3],[18.6,13.4]])H(x,.3,z,.9,.6,.9,hay);
+plane(2.4,2.4,L({color:0x2a1a0c}),18,.02,12,-Math.PI/2,0);
+const ring=new THREE.Mesh(new THREE.RingGeometry(1.8,2,32),B(0xe0a45f));ring.rotation.x=-Math.PI/2;ring.position.set(5,.03,3);S.add(ring);
+function label(t,x,y,z,s){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');g.font='bold 40px Georgia';g.textAlign='center';g.fillStyle='#000a';g.fillRect(0,8,256,48);g.fillStyle='#fff';g.fillText(t,128,46);
+const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,fog:false}));sp.scale.set(1.1*s,.275*s,1);sp.position.set(x,y,z);return sp}
+S.add(label('ANBAR',18,2.3,12,1.2));
+// items
+const mk=(g,geo,col)=>{const m=new THREE.Mesh(geo,B(col));g.add(m);return m};
+const items=ITEMS.map(([x,z,y],i)=>{const g=new THREE.Group();
+if(i===0){mk(g,new THREE.TorusGeometry(.05,.015,6,12),0xffd24a);mk(g,new THREE.BoxGeometry(.02,.02,.14),0xffd24a).position.z=.1}
+else if(i===1)mk(g,new THREE.CylinderGeometry(.04,.04,.16,10),0x4ad2ff);
+else{mk(g,new THREE.CylinderGeometry(.03,.03,.14,8),0xfff0c0);mk(g,new THREE.SphereGeometry(.02,6,6),0xffa030).position.y=.09}
+g.position.set(x,y+.1,z);S.add(g);return g});
+
+function person(name,col,dark){const g=new THREE.Group(),h=new THREE.Group();h.position.y=1.64;g.add(h);g.userData.head=h;
+const add=(p,geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);p.add(m)};
+add(g,new THREE.CylinderGeometry(.2,.25,.75,10),L({color:col}),0,1.05,0);
+for(const x of[-.1,.1])add(g,new THREE.BoxGeometry(.14,.7,.16),L({color:0x20202a}),x,.35,0);
+for(const x of[-.3,.3])add(g,new THREE.BoxGeometry(.08,.6,.1),L({color:col}),x,1.05,0);
+add(h,new THREE.SphereGeometry(.17,14,12),L({color:dark?0x777777:0xd9a98a}),0,0,0);
+add(h,new THREE.SphereGeometry(.18,14,8,0,6.3,0,1.35),L({color:0x1c1410}),0,.04,0);
+const eye=B(dark?0xff2020:0x111111);for(const x of[-.06,.06])add(h,new THREE.SphereGeometry(.025,6,6),eye,x,.02,-.16);
+if(name)g.add(label(name,0,2.05,0,1));return g}
+const npc=(n,c,x,z)=>{const p=person(n,c);p.position.set(x,-.35,z);S.add(p);return p};
+const bandits=[6,7,8].map(z=>{const b=person('',0x101010,true);b.position.set(19,0,z);b.visible=false;S.add(b);return b});
+const nana=person('Nənə',0x6a3a5a);nana.position.set(7,0,5.2);nana.rotation.y=Math.PI;S.add(nana);
+const seat=(n,c,x,z,r)=>{const p=person(n,c);p.position.set(x,-.3,z);p.rotation.y=r;S.add(p);return p};
+const emi=[seat('Cəfər əmi',0x444455,4.2,1.7,Math.PI),seat('Ruslan əmi',0x554444,5.8,1.7,Math.PI),seat('Aydın əmi',0x445544,4.2,4.3,0),seat('Əfqan əmi',0x555544,5.8,4.3,0),seat('Neman əmi',0x444444,3.5,3,-Math.PI/2)];
+const kids=[['İlkin',0x3a5a3a,3.2,5.2],['Ömər',0x5a4a2a,4.4,5.9],['Kenan',0x2a4a5a,2.2,6.3]].map(([n,c,x,z])=>{const p=person(n,c);p.position.set(x,0,z);S.add(p);return p});
+function addP(id,name){if(others[id])return;const g=person(name,COL[name]||0x888888);S.add(g);others[id]=g}
+// car
+const car=new THREE.Group();car.position.set(100,0,0);S.add(car);const dk=L({color:0x15151a}),seatM=L({color:0x3a2a22});
+P(car,0,0,0,2.6,.05,4.6,dk);P(car,0,1.8,0,2.6,.05,4.6,L({color:0x2a2a30}));
+for(const x of[-1.3,1.3]){P(car,x,.7,0,.1,.9,4.6,dk);for(const z of[-2.2,2.2])P(car,x,1.3,z,.1,1,.1,dk)}
+P(car,0,.35,1.6,2.2,.5,.8,seatM);P(car,0,.9,2,2.2,.7,.15,seatM);for(const x of[-.6,.6]){P(car,x,.35,-.5,.8,.5,.8,seatM);P(car,x,.9,-.1,.8,.7,.15,seatM)}
+P(S,100,-.4,-40,6,.02,120,L({color:0x121214}));
+for(let i=0;i<12;i++){const d=P(S,100,-.38,-50+i*5,.15,.02,1.5,B(0xdddddd));mv.push(d)}
+for(let i=0;i<16;i++){const t=P(S,100+(i%2?1:-1)*(4+Math.random()*3),1.2,-45+i*3.4,.5,3,.5,L({color:0x16241a}));mv.push(t)}
+const hl=new THREE.SpotLight(0xfff2cc,2.5,25,.5,.4);hl.position.set(100,.8,-2);hl.target.position.set(100,0,-20);S.add(hl,hl.target);
+const driver=npc('Cəfər əmi',0x444444,99.4,-.5),ilk=npc('İlkin',0x3a5a3a,100.6,-.5);
+P(car,0,.35,.4,2.2,.5,.8,seatM);P(car,0,.9,.8,2.2,.7,.15,seatM);
+const omar=npc('Ömər',0x5a4a2a,99.45,.4),kenan=npc('Kenan',0x2a4a5a,100.55,.4);
+
+function obj(t){$('obj').textContent=t}
+function feed(w,x){const d=document.createElement('div');d.textContent=w+': '+x;$('feed').appendChild(d);setTimeout(()=>d.remove(),7000)}
+function run(steps,done){seq=steps.slice();seq.done=done;step()}
+function step(){clearTimeout(tm);$('ch').innerHTML='';const s=seq.shift();
+if(!s){$('dlg').style.display='none';const d=seq.done;seq.done=null;if(d)d();return}
+if(s[0]==='ask'){$('dlg').style.display='none';for(const o of s[1]){const b=document.createElement('button');b.textContent=o;b.onclick=()=>pick(o);$('ch').appendChild(b)}tm=setTimeout(()=>pick(s[1][0]),10000);return}
+$('dlg').style.display='block';$('dlg').innerHTML='<b></b> ';$('dlg').firstChild.textContent=s[0]+':';$('dlg').appendChild(document.createTextNode(' '+s[1]));tm=setTimeout(step,2400+s[1].length*55)}
+function pick(o){clearTimeout(tm);send({t:'say',x:o});feed(myName,o);step()}
+const car0=()=>{const c=CALL[myName];return[['İlkin','Masazıra az qalıb. Hava çox soyuqdur, Nənə bizi gözləyir.'],['Cəfər əmi','Analarınız Şahdağdadır, ona görə bizimlə deyillər. Bu il Yeni ili Nənənin evində keçirəcəyik.'],['ask',['Yox, qorxmuram.','Bir az qorxuram...','Nənənin yeməyi hazırdır?']],['Ömər','Mən Nənənin plovunu düşünürəm, qarnım ac!'],['Kenan','Sən həmişə yemək fikirləşirsən!'],[c[0],c[1]+', pəncərədən bax, Masazır göründü!'],['Cəfər əmi','Çatdıq. Yavaş-yavaş düşün.']]};
+function toHouse(){mode='house';fl.visible=true;C.position.set(2+Math.random()*2,1.6,1.5+Math.random()*2);yaw=0;pit=0;
+for(const k in others){const t=others[k].userData.t;if(t)others[k].position.set(t[0],0,t[1])}
+$('bF').style.display=$('bG').style.display='block';if(pend){const n=pend;pend=0;setSt(n)}}
+function begin(st,late){started=true;myName=$('nm').value;$('lobby').style.display='none';$('hud').style.display='block';
+if(late||st>0){toHouse();if(st>0){setSt(1,1);if(st>1)setSt(st,1)}else obj('Masanın yanına get');return}
+mode='car';run(car0(),()=>{$('blk').style.opacity=1;setTimeout(()=>{toHouse();$('blk').style.opacity=0;const c=CALL[myName];
+run([['Nənə','Gəlin, gəlin, uşaqlar! Analarınız Şahdağdadır, amma mən sizinləyəm. İçəri keçin.'],[c[0],c[1]+', gəl masanın başına yığışırıq.']],()=>obj('Masanın yanına get'))},1600)})}
+function setSt(n,quiet){if(mode!=='house'){pend=Math.max(pend,n);return}if(n<=stage)return;stage=n;const c=CALL[myName];
+if(n===1){obj('Açar, Batareya, Şam tap ('+picked.length+'/3)');if(quiet)emi.forEach(e=>e.visible=false);else run([['Cəfər əmi','2006-cı ildə Masazırda bir evə quldurlar girmişdi. Gecə yarısı...'],['Ruslan əmi','Qapını sındırıb içəri keçiblər, deyirlər.'],['ask',['Sonra nə oldu?','Bəsdir, qorxuram...','Mən də bir hekayə bilirəm!']],['Aydın əmi','Bəsdir, uşaqları qorxudacaqsınız!'],['Əfqan əmi','Telefonlar tutmur! Evin telefon kabeli kəsilib!'],['Neman əmi','Biz Polisə gedirik. Siz qapını bağlayın.'],['Nənə','Uşaqlar, evdə açar, batareya və şam tapın. Lazım olacaq.']],()=>emi.forEach(e=>e.visible=false))}
+if(n===2){obj('Anbara get! Gizlən!');bandits.forEach(b=>b.visible=true);if(!quiet)run([['Nənə','Uşaqlar! Quldurlar gəlir! Tez anbara, gizlənin!'],[c[0],c[1]+', anbara qaç!']])}
+if(n===3){bandits.forEach(b=>b.visible=false);obj('');hide(1);
+run([['—','Yuxarıdan güclü bir pax! səsi gəldi.'],['—','Nənə babanın ov tüfəngini götürüb baş qulduru vurdu, sonra qara eynəyini taxdı.'],['Nənə','Nənə güclüdür.'],['Polis','Polis gəldi! Hamı salamatdır?'],['Hamı','Yeni iliniz mübarək!'],['Quldur','20 ildən sonra yenə qayıdacağıq...']],()=>{$('blk').textContent='SON'})}}
+function hide(quiet){if(hidden&&!quiet)return;hidden=true;$('blk').style.opacity=1;if(!quiet){$('blk').textContent='Anbardasan. Sakit dur...';send({t:'hide'})}else $('blk').textContent=''}
+function onPick(i){if(picked.includes(i))return;picked.push(i);items[i].visible=false;if(stage===1)obj('Açar, Batareya, Şam tap ('+picked.length+'/3)')}
+
+function send(m){if(ws){if(ws.readyState===1)ws.send(JSON.stringify(m))}else loc(m)}
+function loc(m){if(m.t==='table')setSt(1);if(m.t==='pick'){onPick(m.i);if(picked.length>=3)setSt(2)}if(m.t==='hide')setSt(3)}
+function onList(p){const ids=p.map(x=>x.id);for(const x of p)if(x.id!==myId)addP(x.id,x.name);
+for(const k in others)if(!ids.includes(+k)){S.remove(others[k]);delete others[k]}
+if(!started){$('who').textContent='Otaqda: '+p.map(x=>x.name).join(', ');const a=p.find(x=>x.name==='Osman')||p[0],me=a&&a.id===myId;$('st').style.display=me?'block':'none';$('wm').style.display=me?'none':'block'}}
+function onMsg(m){
+if(m.t==='hello'){myId=m.id;m.picked.forEach(onPick);if(m.go)begin(m.st,1);else{$('form').style.display='none';$('wait').style.display='flex'}}
+else if(m.t==='list')onList(m.p);
+else if(m.t==='go')begin(0,0);
+else if(m.t==='say')feed(m.w,m.x);
+else if(m.t==='pos'&&others[m.id])others[m.id].userData.t=[m.x,m.z,m.r];
+else if(m.t==='pick')onPick(m.i);
+else if(m.t==='st')setSt(m.n)}
+$('go').onclick=()=>{const h=$('srv').value.trim();if(!h){$('msg').textContent='Server ünvanını yaz';return}
+const u=/^wss?:/.test(h)?h:(location.protocol==='http:'?'ws://':'wss://')+h;let w;
+try{w=new WebSocket(u)}catch(e){$('msg').textContent='Ünvan səhvdir';return}
+$('msg').textContent='Qoşulur... (ilk dəfə bir dəqiqə çəkə bilər)';
+w.onopen=()=>{ws=w;myName=$('nm').value;w.send(JSON.stringify({t:'join',room:$('room').value||'x',name:myName}))};
+w.onerror=()=>{if(!started)$('msg').textContent='Serverə qoşulmaq alınmadı'};
+w.onmessage=e=>onMsg(JSON.parse(e.data));
+w.onclose=()=>{if(started)obj('Əlaqə kəsildi')}};
+$('st').onclick=()=>send({t:'start'});
+$('solo').onclick=()=>{ws=null;begin(0,0)};
+
+let yaw=0,pit=0,jx=0,jy=0,jid=null,lid=null,jo=[0,0],lo=[0,0],fon=true,tpos=0;
+const hit=(x,z)=>W.some(b=>x>b[0]-.3&&x<b[2]+.3&&z>b[1]-.3&&z<b[3]+.3);
+addEventListener('touchstart',e=>{if(!started||e.target.closest('button'))return;e.preventDefault();
+for(const t of e.changedTouches){if(mode==='house'&&t.clientX<innerWidth*.5&&jid===null){jid=t.identifier;jo=[t.clientX,t.clientY];const b=$('jb');b.style.display='block';b.style.left=jo[0]+'px';b.style.top=jo[1]+'px'}
+else if(lid===null){lid=t.identifier;lo=[t.clientX,t.clientY]}}},{passive:false});
+addEventListener('touchmove',e=>{if(!started)return;e.preventDefault();
+for(const t of e.changedTouches){if(t.identifier===jid){let dx=(t.clientX-jo[0])/50,dy=(t.clientY-jo[1])/50;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}jx=dx;jy=-dy;$('jk').style.transform=`translate(${dx*30}px,${dy*30}px)`}
+else if(t.identifier===lid){yaw-=(t.clientX-lo[0])*.006;pit=Math.max(-1.2,Math.min(1.2,pit-(t.clientY-lo[1])*.005));lo=[t.clientX,t.clientY]}}},{passive:false});
+const te=e=>{for(const t of e.changedTouches){if(t.identifier===jid){jid=null;jx=jy=0;$('jb').style.display='none';$('jk').style.transform=''}if(t.identifier===lid)lid=null}};
+addEventListener('touchend',te);addEventListener('touchcancel',te);
+$('bF').onclick=()=>{fon=!fon;fl.visible=fon};
+$('bG').onclick=()=>{if(stage!==1||hidden)return;let b=-1,d=2.3;items.forEach((m,i)=>{const k=Math.hypot(m.position.x-C.position.x,m.position.z-C.position.z);if(!picked.includes(i)&&k<d){d=k;b=i}});if(b>=0)send({t:'pick',i:b})};
+
+let last=performance.now();
+function loop(now){requestAnimationFrame(loop);const dt=Math.min((now-last)/1000,.1);last=now;
+if(mode==='car'){yaw=Math.max(-1.4,Math.min(1.4,yaw));pit=Math.max(-.6,Math.min(.6,pit));
+const ids=[myId,...Object.keys(others).map(Number)].sort((a,b)=>a-b);C.position.set(100+SL[Math.max(0,ids.indexOf(myId))%3],1.3,1.3);
+for(const k in others){const g=others[k],t=g.userData.t;g.position.set(100+SL[ids.indexOf(+k)%3],-.35,1.3);g.rotation.y=0;g.userData.head.rotation.y=t?t[2]:0}
+for(const d of mv){d.position.z+=9*dt;if(d.position.z>12)d.position.z-=60}
+driver.userData.head.rotation.y=Math.sin(now/1500)*.3;ilk.userData.head.rotation.y=Math.sin(now/1100)*.5;omar.userData.head.rotation.y=Math.sin(now/1300)*.6;kenan.userData.head.rotation.y=Math.sin(now/900)*.6;
+if(ws&&(tpos+=dt)>.1){tpos=0;send({t:'pos',x:0,z:0,r:yaw})}}
+else if(mode==='house'){
+if(!hidden){const sp=2.6*dt,fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw),p=C.position;
+const nx=p.x+(fx*jy+rx*jx)*sp,nz=p.z+(fz*jy+rz*jx)*sp;if(!hit(nx,p.z))p.x=nx;if(!hit(p.x,nz))p.z=nz;
+if(stage===0&&!sentTable&&Math.hypot(p.x-5,p.z-3)<2.3){sentTable=true;send({t:'table'})}
+if(stage===2&&Math.hypot(p.x-18,p.z-12)<1.3)hide();
+if(ws&&(tpos+=dt)>.1){tpos=0;send({t:'pos',x:p.x,z:p.z,r:yaw})}}
+const f=stage===2&&Math.random()<.08?.2:1;fl.intensity=2.4*f;amb.intensity=.8*f;
+bandits.forEach((b,i)=>{if(b.visible){const dx=7-b.position.x,dz=6+i-b.position.z,l=Math.hypot(dx,dz);if(l>.5){b.position.x+=dx/l*.8*dt;b.position.z+=dz/l*.8*dt;b.rotation.y=Math.atan2(-dx,-dz)}}});
+if(stage>=2)kids.forEach((p,i)=>{const w=p.position.x<10.5,dx=(w?11:17.5+i*.8)-p.position.x,dz=(w?7:12.8)-p.position.z,l=Math.hypot(dx,dz);if(l>.4){p.position.x+=dx/l*1.6*dt;p.position.z+=dz/l*1.6*dt;p.rotation.y=Math.atan2(-dx,-dz)}});
+for(const k in others){const g=others[k],t=g.userData.t;g.userData.head.rotation.y=0;if(t){g.position.x+=(t[0]-g.position.x)*.2;g.position.z+=(t[1]-g.position.z)*.2;g.position.y=0;g.rotation.y=t[2]}}}
+C.rotation.set(pit,yaw,0);R.render(S,C)}
+requestAnimationFrame(loop);
+</script></body></html>
