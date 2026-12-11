@@ -1,0 +1,139 @@
+<!DOCTYPE html><html lang="az"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Pis yeni il · Masazır</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;font-family:Georgia,serif;color:#e8dcc0;-webkit-user-select:none;user-select:none}
+canvas{display:block}
+#lobby{position:fixed;inset:0;z-index:9;background:#0b0907;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;text-align:center;padding:20px}
+#lobby h1{margin:0;font-size:36px;font-weight:400}
+#lobby p{margin:0 0 6px;opacity:.7;max-width:300px;font-size:14px}
+#lobby input,#lobby select,#lobby button{font:inherit;font-size:18px;padding:12px;width:min(320px,82vw);box-sizing:border-box;background:#1a1511;color:#e8dcc0;border:1px solid #5a4a36;border-radius:4px}
+#lobby #go{background:#7a2a1c;border-color:#a8442f}
+#msg{color:#e07a5f;min-height:18px;font-size:14px}
+#hud{position:fixed;inset:0;display:none;pointer-events:none;z-index:6}
+#obj{position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;text-align:center;font-size:15px;text-shadow:0 1px 3px #000}
+#dlg{position:absolute;left:6%;right:6%;bottom:max(14px,env(safe-area-inset-bottom));display:none;background:#000c;border:1px solid #5a4a36;padding:10px 14px;font-size:16px;pointer-events:auto}
+#dlg b{color:#e0a45f}
+.btn{position:absolute;right:20px;width:76px;height:76px;border-radius:50%;border:2px solid #a8442f;background:#2a100a99;color:#e8dcc0;font:inherit;font-size:15px;pointer-events:auto}
+#bF{bottom:210px}#bG{bottom:120px}
+#jb{position:absolute;width:110px;height:110px;margin:-55px 0 0 -55px;border:2px solid #fff4;border-radius:50%;display:none}
+#jk{position:absolute;width:44px;height:44px;left:33px;top:33px;border-radius:50%;background:#fff5}
+#blk{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity 1.5s;z-index:5;display:flex;align-items:center;justify-content:center;text-align:center;font-size:26px;padding:30px}
+</style></head><body>
+<div id="lobby"><h1>Pis yeni il</h1><p>Masazır, 31 dekabr. Üç nəfərlik qorxu oyunu.</p>
+<select id="nm"><option>Osman</option><option>Senan</option><option>Cahandar</option></select>
+<input id="room" value="masazir" placeholder="Otaq kodu">
+<input id="srv" placeholder="Server (məs. mygame.onrender.com)">
+<button id="go">Qoşul</button><button id="solo">Tək oyna</button><div id="msg"></div></div>
+<div id="hud"><div id="obj"></div><div id="jb"><div id="jk"></div></div>
+<button class="btn" id="bF">Fənər</button><button class="btn" id="bG">Götür</button><div id="dlg"></div></div>
+<div id="blk"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i);
+const CALL={Osman:['İlkin','Osman'],Senan:['Ömər','Senan'],Cahandar:['Kenan','Cahandar']};
+const COL={Osman:0x2d5a8a,Senan:0x8a2d2d,Cahandar:0x2d8a4a};
+const ITEMS=[[18.5,3,.95],[16,12,.65],[4,12.5,.85]];
+let ws=null,myName='Osman',stage=0,picked=[],hidden=false,started=false,sentTable=false,tm,q=[];
+const others={},W=[];
+
+const R=new THREE.WebGLRenderer();R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.setSize(innerWidth,innerHeight);document.body.appendChild(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x050406);S.fog=new THREE.FogExp2(0x050406,.075);
+const C=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,50);C.rotation.order='YXZ';C.position.set(3,1.6,3);S.add(C);
+const amb=new THREE.AmbientLight(0x3a3a55,.8);S.add(amb);
+const fl=new THREE.SpotLight(0xffe8b0,2.4,22,.55,.5,1.5);C.add(fl,fl.target);fl.target.position.set(0,0,-6);
+for(const p of [[5,2.6,3],[15,2.6,6]]){const l=new THREE.PointLight(0xffb060,.5,9);l.position.set(...p);S.add(l)}
+addEventListener('resize',()=>{R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()});
+
+function tex(f,rx,ry){const c=document.createElement('canvas');c.width=c.height=128;f(c.getContext('2d'));const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t}
+const L=o=>new THREE.MeshLambertMaterial(o);
+const wallM=L({map:tex(g=>{g.fillStyle='#6f6d4e';g.fillRect(0,0,128,128);g.fillStyle='#5f5d42';for(let x=0;x<128;x+=16)g.fillRect(x,0,7,128);g.fillStyle='#3e3b2b';g.fillRect(0,84,128,44)},5,1)});
+const floorM=L({map:tex(g=>{g.fillStyle='#4a3020';g.fillRect(0,0,128,128);g.fillStyle='#2b1a10';for(let y=0;y<128;y+=16)g.fillRect(0,y,128,2);for(let i=0;i<9;i++)g.fillRect(i*17%128,i*37%128,2,16)},10,7)});
+const woodM=L({color:0x5a3b22}),clothM=L({color:0x4b3a50});
+function plane(w,h,m,x,y,z,rx,ry){const p=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);p.rotation.set(rx,ry,0);p.position.set(x,y,z);S.add(p)}
+plane(20,14,floorM,10,0,7,-Math.PI/2,0);plane(20,14,L({color:0x2a2924}),10,3,7,Math.PI/2,0);
+function box(x,z,w,d,h,m){const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,h/2,z);S.add(b);W.push([x-w/2,z-d/2,x+w/2,z+d/2])}
+const wall=(x,z,w,d)=>box(x,z,w,d,3,wallM);
+wall(10,0,20,.3);wall(10,14,20,.3);wall(0,7,.3,14);wall(20,7,.3,14);wall(10,2.5,.3,5);wall(10,11.5,.3,5);
+box(5,3,2.4,1.2,.8,woodM);box(18.5,3,1,3,.9,woodM);box(16,12,2,2.4,.6,clothM);box(4,12.5,2.6,.9,.8,clothM);box(1,11,.8,1.8,2.2,woodM);
+plane(3,2,L({map:tex(g=>{g.fillStyle='#7a1f1f';g.fillRect(0,0,128,128);g.strokeStyle='#d8b36a';g.lineWidth=4;g.strokeRect(10,10,108,108);g.beginPath();g.moveTo(64,20);g.lineTo(108,64);g.lineTo(64,108);g.lineTo(20,64);g.closePath();g.stroke()},1,1)}),.2,1.6,7,0,Math.PI/2);
+const ring=new THREE.Mesh(new THREE.RingGeometry(1.8,2,32),new THREE.MeshBasicMaterial({color:0xe0a45f}));ring.rotation.x=-Math.PI/2;ring.position.set(5,.03,3);S.add(ring);
+const trap=new THREE.Mesh(new THREE.BoxGeometry(1.6,.05,1.6),L({color:0x1d1208}));trap.position.set(15,.03,5);S.add(trap);
+const items=ITEMS.map(([x,z,y])=>{const m=new THREE.Mesh(new THREE.BoxGeometry(.2,.2,.2),new THREE.MeshBasicMaterial({color:0xffd24a}));m.position.set(x,y+.15,z);S.add(m);return m});
+
+function person(name,col,dark){const g=new THREE.Group();
+const add=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m)};
+add(new THREE.CylinderGeometry(.2,.25,.75,10),L({color:col}),0,1.05,0);
+for(const x of[-.1,.1])add(new THREE.BoxGeometry(.14,.7,.16),L({color:0x20202a}),x,.35,0);
+add(new THREE.SphereGeometry(.17,14,12),L({color:dark?0x777777:0xd9a98a}),0,1.62,0);
+add(new THREE.SphereGeometry(.18,14,8,0,6.3,0,1.35),L({color:0x1c1410}),0,1.66,0);
+const eye=new THREE.MeshBasicMaterial({color:dark?0xff2020:0x111111});
+for(const x of[-.06,.06])add(new THREE.SphereGeometry(.025,6,6),eye,x,1.64,-.16);
+if(name){const c=document.createElement('canvas');c.width=256;c.height=64;const x=c.getContext('2d');x.font='bold 40px Georgia';x.textAlign='center';x.fillStyle='#000a';x.fillRect(0,8,256,48);x.fillStyle='#fff';x.fillText(name,128,46);
+const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,fog:false}));s.scale.set(1.1,.275,1);s.position.y=2.05;g.add(s)}
+return g}
+const bandit=person('',0x101010,true);bandit.position.set(19,0,7);bandit.visible=false;S.add(bandit);
+function addP(id,name){if(others[id])return;const g=person(name,COL[name]||0x888888);S.add(g);others[id]=g}
+
+function obj(t){$('obj').textContent=t}
+function say(lines,cb){q=lines.slice();q.cb=cb;nx()}
+function nx(){clearTimeout(tm);if(!q.length){$('dlg').style.display='none';const c=q.cb;q.cb=null;if(c)c();return}
+const[a,b]=q.shift();$('dlg').style.display='block';$('dlg').innerHTML='<b>'+a+':</b> '+b;tm=setTimeout(nx,4500)}
+$('dlg').onclick=nx;
+function setSt(n,quiet){if(n<=stage)return;stage=n;const c=CALL[myName];
+if(n===1){obj('Açar, Batareya, Şam tap ('+picked.length+'/3)');if(!quiet)say([[c[0],c[1]+', bura gəl! Masanın başına yığışırıq.'],['Cəfər əmi','2006-cı ildə Masazırda bir evə quldurlar girmişdi. Gecə yarısı...'],['Ruslan əmi','Qapını sındırıb içəri keçiblər, deyirlər.'],['Aydın əmi','Bəsdir, uşaqları qorxudacaqsınız!'],['Əfqan əmi','Telefonlar tutmur! Evin telefon kabeli kəsilib!'],['Neman əmi','Biz Polisə gedirik. Siz qapını bağlayın.'],['Nənə','Uşaqlar, evdə açar, batareya və şam tapın. Lazım olacaq.']])}
+if(n===2){obj('Zirzəmiyə get! Gizlən!');bandit.visible=true;if(!quiet)say([['Nənə','Uşaqlar! Quldurlar gəlir! Tez zirzəmiyə, gizlənin!'],[c[0],c[1]+', zirzəmiyə qaç!']])}
+if(n===3){bandit.visible=false;obj('');$('blk').style.opacity=1;hide(1);
+say([['—','Yuxarıdan güclü bir pax! səsi gəldi.'],['—','Nənə babanın ov tüfəngini götürüb qulduru vurdu, sonra qara eynəyini taxdı.'],['Nənə','Nənə güclüdür.'],['Polis','Polis gəldi! Hamı salamatdır?'],['Hamı','Yeni iliniz mübarək!'],['Quldur','20 ildən sonra yenə qayıdacağıq...']],()=>{$('blk').textContent='SON'})}}
+function hide(quiet){if(hidden&&!quiet)return;hidden=true;$('blk').style.opacity=1;if(!quiet){$('blk').textContent='Zirzəmidəsən. Sakit dur...';send({t:'hide'})}else $('blk').textContent=''}
+function onPick(i){if(picked.includes(i))return;picked.push(i);items[i].visible=false;if(stage===1)obj('Açar, Batareya, Şam tap ('+picked.length+'/3)')}
+
+function send(m){if(ws){if(ws.readyState===1)ws.send(JSON.stringify(m))}else loc(m)}
+function loc(m){if(m.t==='table')setSt(1);if(m.t==='pick'){onPick(m.i);if(picked.length>=3)setSt(2)}if(m.t==='hide')setSt(3)}
+function onMsg(m){
+if(m.t==='hello'){m.players.forEach(p=>addP(p.id,p.name));m.picked.forEach(onPick);start(m.st)}
+else if(m.t==='join')addP(m.id,m.name);
+else if(m.t==='leave'&&others[m.id]){S.remove(others[m.id]);delete others[m.id]}
+else if(m.t==='pos'&&others[m.id])others[m.id].userData.t=[m.x,m.z,m.r];
+else if(m.t==='pick')onPick(m.i);
+else if(m.t==='st')setSt(m.n)}
+function start(st){started=true;myName=$('nm').value;$('lobby').style.display='none';$('hud').style.display='block';
+C.position.set(2+Math.random()*2,1.6,1.5+Math.random()*2);obj('Masanın yanına get');
+if(st>0){setSt(1,1);if(st>1)setSt(st,1)}}
+$('go').onclick=()=>{const h=$('srv').value.trim();if(!h){$('msg').textContent='Server ünvanını yaz';return}
+const u=/^wss?:/.test(h)?h:(location.protocol==='http:'?'ws://':'wss://')+h;let w;
+try{w=new WebSocket(u)}catch(e){$('msg').textContent='Ünvan səhvdir';return}
+$('msg').textContent='Qoşulur...';
+w.onopen=()=>{ws=w;w.send(JSON.stringify({t:'join',room:$('room').value||'x',name:$('nm').value}))};
+w.onerror=()=>{if(!started)$('msg').textContent='Serverə qoşulmaq alınmadı'};
+w.onmessage=e=>onMsg(JSON.parse(e.data));
+w.onclose=()=>{if(started)obj('Əlaqə kəsildi')}};
+$('solo').onclick=()=>{ws=null;start(0)};
+
+let yaw=0,pit=0,jx=0,jy=0,jid=null,lid=null,jo=[0,0],lo=[0,0],fon=true,tpos=0;
+const hit=(x,z)=>W.some(b=>x>b[0]-.3&&x<b[2]+.3&&z>b[1]-.3&&z<b[3]+.3);
+addEventListener('touchstart',e=>{if(!started||e.target.closest('button,#dlg'))return;e.preventDefault();
+for(const t of e.changedTouches){if(t.clientX<innerWidth*.5&&jid===null){jid=t.identifier;jo=[t.clientX,t.clientY];const b=$('jb');b.style.display='block';b.style.left=jo[0]+'px';b.style.top=jo[1]+'px'}
+else if(lid===null){lid=t.identifier;lo=[t.clientX,t.clientY]}}},{passive:false});
+addEventListener('touchmove',e=>{if(!started)return;e.preventDefault();
+for(const t of e.changedTouches){if(t.identifier===jid){let dx=(t.clientX-jo[0])/50,dy=(t.clientY-jo[1])/50;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}jx=dx;jy=-dy;$('jk').style.transform=`translate(${dx*30}px,${dy*30}px)`}
+else if(t.identifier===lid){yaw-=(t.clientX-lo[0])*.006;pit=Math.max(-1.2,Math.min(1.2,pit-(t.clientY-lo[1])*.005));lo=[t.clientX,t.clientY]}}},{passive:false});
+const te=e=>{for(const t of e.changedTouches){if(t.identifier===jid){jid=null;jx=jy=0;$('jb').style.display='none';$('jk').style.transform=''}if(t.identifier===lid)lid=null}};
+addEventListener('touchend',te);addEventListener('touchcancel',te);
+$('bF').onclick=()=>{fon=!fon;fl.visible=fon};
+$('bG').onclick=()=>{if(stage!==1||hidden)return;let b=-1,d=2.3;items.forEach((m,i)=>{const k=Math.hypot(m.position.x-C.position.x,m.position.z-C.position.z);if(!picked.includes(i)&&k<d){d=k;b=i}});if(b>=0)send({t:'pick',i:b})};
+
+let last=performance.now();
+function loop(now){requestAnimationFrame(loop);const dt=Math.min((now-last)/1000,.1);last=now;
+if(started&&!hidden){const sp=2.6*dt,fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw),p=C.position;
+const nx=p.x+(fx*jy+rx*jx)*sp,nz=p.z+(fz*jy+rz*jx)*sp;if(!hit(nx,p.z))p.x=nx;if(!hit(p.x,nz))p.z=nz;
+if(stage===0&&!sentTable&&Math.hypot(p.x-5,p.z-3)<2.3){sentTable=true;send({t:'table'})}
+if(stage===2&&Math.hypot(p.x-15,p.z-5)<1.3)hide();
+if((tpos+=dt)>.1){tpos=0;send({t:'pos',x:p.x,z:p.z,r:yaw})}}
+C.rotation.set(pit,yaw,0);
+const f=stage===2&&Math.random()<.08?.2:1;fl.intensity=2.4*f;amb.intensity=.8*f;
+if(bandit.visible){const dx=7-bandit.position.x,dz=7-bandit.position.z,l=Math.hypot(dx,dz);if(l>.5){bandit.position.x+=dx/l*.8*dt;bandit.position.z+=dz/l*.8*dt;bandit.rotation.y=Math.atan2(-dx,-dz)}}
+for(const k in others){const g=others[k],t=g.userData.t;if(t){g.position.x+=(t[0]-g.position.x)*.2;g.position.z+=(t[1]-g.position.z)*.2;g.rotation.y=t[2]}}
+R.render(S,C)}
+requestAnimationFrame(loop);
+</script></body></html>
