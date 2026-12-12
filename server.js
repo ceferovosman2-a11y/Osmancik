@@ -14,6 +14,7 @@ wss.on('connection',ws=>{ws.id=nid++;
   const R=rooms[ws.room];if(!R)return;
   if(m.t==='pos')out(R,{t:'pos',id:ws.id,x:m.x,z:m.z,r:m.r},ws);
   else if(m.t==='say')out(R,{t:'say',w:ws.name,x:String(m.x).slice(0,80)},ws);
+  else if(m.t==='rel')out(R,{t:'rel',w:ws.name,k:String(m.k),r:m.r|0,c:m.c|0},ws);
   else if(m.t==='start'&&!R.go&&adm(R)===ws){R.go=true;out(R,{t:'go'})}
   else if(m.t==='table')setSt(R,1);
   else if(m.t==='pick'&&R.st===1&&[0,1,2].includes(m.i)&&!R.picked.includes(m.i)){R.picked.push(m.i);out(R,{t:'pick',i:m.i});if(R.picked.length>=3)setSt(R,2)}
